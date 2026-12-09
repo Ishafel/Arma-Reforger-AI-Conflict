@@ -88,10 +88,65 @@ modded class SCR_CharacterControllerComponent
 	{
 		SCR_ScriptedCharacterInputContext context = GetScrInputContext();
 		if (!context || context.m_iLoiteringType != type || !AICF_SocialLoiterExit.Matches(context.m_CustomAnimData, expected)) return;
-		SCR_CharacterCommandLoiter loiter = SCR_CharacterCommandLoiter.Cast(GetAnimationComponent().GetCommandScripted());
-		if (loiter && loiter.GetScriptedInputContext() == context) loiter.AICF_FinishSocialLoiter();
+		CharacterAnimationComponent animation = GetAnimationComponent();
+		SCR_CharacterCommandLoiter loiter;
+		if (animation)
+			loiter = SCR_CharacterCommandLoiter.Cast(animation.GetCommandScripted());
+		if (loiter && loiter.GetScriptedInputContext() == context)
+			loiter.AICF_FinishSocialLoiter();
+		else if (animation && !loiter && type >= 0 && !IsLoitering() && !IsPlayerControlled())
+		{
+			// A native START action may already be queued even though its loiter command has not started.
+			SCR_CharacterCommandHandlerComponent handler = SCR_CharacterCommandHandlerComponent.Cast(animation.GetCommandHandler());
+			if (handler)
+				handler.AICF_MarkCancelledSocialStart(this, context, System.GetTickCount());
+		}
 		// Отменяется также ещё не начатая holster/align заявка. Повторный RPC безопасен.
 		context.m_iLoiteringType = -1;
 		context.m_CustomAnimData = null;
+	}
+}
+
+modded class SCR_CharacterCommandHandlerComponent
+{
+	protected static const int AICF_CANCELLED_SOCIAL_START_MS = 1000;
+	protected SCR_CharacterControllerComponent m_AICFCancelledSocialController;
+	protected SCR_ScriptedCharacterInputContext m_AICFCancelledSocialContext;
+	protected int m_iAICFCancelledSocialAt;
+
+	void AICF_MarkCancelledSocialStart(SCR_CharacterControllerComponent controller, SCR_ScriptedCharacterInputContext context, int now)
+	{
+		if (!controller || !context || controller.GetCharacter() != m_OwnerEntity || controller.GetScrInputContext() != context)
+			return;
+		m_AICFCancelledSocialController = controller;
+		m_AICFCancelledSocialContext = context;
+		m_iAICFCancelledSocialAt = now;
+	}
+
+	protected bool AICF_ConsumeCancelledSocialStart(SCR_LoiterCustomAnimData customAnimData, int now)
+	{
+		SCR_CharacterControllerComponent controller = m_AICFCancelledSocialController;
+		SCR_ScriptedCharacterInputContext context = m_AICFCancelledSocialContext;
+		if (!controller || !context)
+			return false;
+
+		// Retire on any dispatch. A new or valid native start always passes through.
+		m_AICFCancelledSocialController = null;
+		m_AICFCancelledSocialContext = null;
+		int age = now - m_iAICFCancelledSocialAt;
+		return !customAnimData && age >= 0 && age < AICF_CANCELLED_SOCIAL_START_MS && m_OwnerEntity
+			&& controller.GetCharacter() == m_OwnerEntity && !controller.IsPlayerControlled()
+			&& controller.GetScrInputContext() == context && context.m_iLoiteringType < 0 && !context.m_CustomAnimData;
+	}
+
+	override void PerformStartLoitering(SCR_LoiterCustomAnimData customAnimData)
+	{
+		int now = System.GetTickCount();
+		if (AICF_ConsumeCancelledSocialStart(customAnimData, now))
+		{
+			PrintFormat("[AICF][SOCIAL_LOITER_CANCELLED_START_DROPPED] actor=%1 wait_ms=%2", m_OwnerEntity.GetID(), now - m_iAICFCancelledSocialAt);
+			return;
+		}
+		super.PerformStartLoitering(customAnimData);
 	}
 }

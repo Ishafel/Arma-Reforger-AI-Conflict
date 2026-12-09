@@ -119,6 +119,14 @@ Hard — случайные пары бронетехники и одну уси
 
 ## Server и client
 
+Опциональный комплект собственных ботов подключается к Stock параметром
+`-BotAddonRoot <путь к каталогу AIConflict с addon.gproj>` в ролях `Server`
+и `Client`. Передай один и тот же путь обоим локальным процессам. В `-DryRun`
+manifest показывает `addonIds`, `addonDirectories` и пути, размеры и SHA256
+сгенерированных `resourceDatabase.rdb`. Выполни Workbench Validate/Compile
+с полным графом из manifest. При подключении клиента проверяются CLI сервера,
+загрузки обеих дополнительных баз ресурсов, `ROSTER_READY` и процесс на UDP-порту.
+
 Для терминального измерения клиентских кадров передавай `-ClientLogStats`
 в `tools/Start-AICFRuntime.ps1 -Role Client`. Launcher добавляет штатный
 `-logStats 10000` без ограничения client FPS; native `CLI Params` и manifest

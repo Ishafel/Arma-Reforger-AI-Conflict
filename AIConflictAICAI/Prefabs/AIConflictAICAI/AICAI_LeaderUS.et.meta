@@ -1,0 +1,9 @@
+MetaFileClass {
+ Name "{D4EB7E38075156E1}Prefabs/AIConflictAICAI/AICAI_LeaderUS.et"
+ Configurations {
+  EntityTemplateResourceClass PC {
+  }
+  EntityTemplateResourceClass HEADLESS : PC {
+  }
+ }
+}

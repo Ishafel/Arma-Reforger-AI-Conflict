@@ -1,4 +1,4 @@
-﻿[CmdletBinding(PositionalBinding = $false)]
+[CmdletBinding(PositionalBinding = $false)]
 param(
     [Parameter(Mandatory = $true)]
     [ValidateSet('Server', 'Client', 'Frontend')]
@@ -17,6 +17,8 @@ param(
     [string]$ServerRoot = 'C:\Program Files (x86)\Steam\steamapps\common\Arma Reforger Server',
     [string]$GameRoot = 'C:\Program Files (x86)\Steam\steamapps\common\Arma Reforger',
     [string]$RhsAddonsRoot,
+    [ValidateNotNullOrEmpty()]
+    [string]$BotAddonRoot,
     [string]$ProfileRoot,
     [string]$ServerProfileRoot,
     [switch]$UseRetailClient,
@@ -60,6 +62,12 @@ if (-not $RepositoryRoot) {
 $scenarioCatalog = Get-AICFScenarioCatalog
 $scenarioPlan = Resolve-AICFScenario -Catalog $scenarioCatalog -Variant $Variant -MatchMode $MatchMode -Difficulty $Difficulty
 $MatchMode = $scenarioPlan.matchMode
+if ($BotAddonRoot -and ($Role -eq 'Frontend' -or $scenarioPlan.baseVariant -cne 'Stock')) {
+    throw '-BotAddonRoot доступен для Stock в ролях Server и Client.'
+}
+if ($BotAddonRoot -and $RemoteReadinessProbe) {
+    throw '-BotAddonRoot требует локальную проверку графа сервера через -ServerProfileRoot.'
+}
 
 function Resolve-AICFExistingDirectory {
     param(
@@ -98,6 +106,15 @@ function Resolve-AICFUnresolvedPath {
     )
 
     return $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($Path)
+}
+
+function Assert-AICFAddonProjectGuid {
+    param([string]$Root, [string]$ExpectedGuid)
+    $descriptor = Resolve-AICFExistingFile -Path (Join-Path $Root 'addon.gproj') -Description 'Addon descriptor'
+    $contents = Get-Content -LiteralPath $descriptor -Raw
+    if ($contents -notmatch ('(?m)^\s*GUID\s+"{0}"\s*$' -f $ExpectedGuid)) {
+        throw "В $descriptor ожидался GUID $ExpectedGuid."
+    }
 }
 
 function Test-AICFChildPath {
@@ -209,7 +226,8 @@ function Wait-AICFServerReady {
         [Parameter(Mandatory = $true)]
         [int]$Port,
         [Parameter(Mandatory = $true)]
-        [int]$TimeoutSeconds
+        [int]$TimeoutSeconds,
+        [object[]]$RequiredResourceDatabases = @()
     )
 
     $deadline = [DateTime]::UtcNow.AddSeconds($TimeoutSeconds)
@@ -240,6 +258,17 @@ function Wait-AICFServerReady {
             $lastState = "CLI Params подтверждён, ожидается ROSTER_READY в $($log.FullName)"
             Start-Sleep -Milliseconds 1000
             continue
+        }
+
+        if ($RequiredResourceDatabases.Count -gt 0) {
+            $resourceLog = $logText.Replace('/', '\')
+            foreach ($database in $RequiredResourceDatabases) {
+                $databasePath = $database.path.Replace('/', '\')
+                $loadedDatabase = 'ResourceDB: loading cache \([^\r\n]* path={0}\)' -f [regex]::Escape($databasePath)
+                if ($resourceLog -notmatch $loadedDatabase) {
+                    throw "Server ResourceDB validation failed: к ROSTER_READY нет записи о загрузке $databasePath."
+                }
+            }
         }
 
         $process = Get-AICFLocalServerProcess -Port $Port -ExpectedProfilePath $ProfilePath
@@ -305,6 +334,19 @@ function Assert-AICFResourceDatabases {
 }
 
 $repositoryPath = Resolve-AICFExistingDirectory -Path $RepositoryRoot -Description 'Repository root'
+$botAddonPath = $null
+$botAddonsDirectory = $null
+$botProjects = [ordered]@{}
+if ($BotAddonRoot) {
+    $botAddonPath = Resolve-AICFExistingDirectory -Path $BotAddonRoot -Description 'AIConflictAI source addon root'
+    $botAddonsDirectory = Split-Path -Parent $botAddonPath
+    Assert-AICFPathCanJoinAddonsDir -Path $botAddonsDirectory -Description 'AIConflictAI addons directory'
+    $botProjects['AC41A68E73B56D09'] = $botAddonPath
+    $botProjects['BBA5C274D8270549'] = Join-Path $repositoryPath 'AIConflictAICAI'
+    foreach ($addon in $botProjects.GetEnumerator()) {
+        Assert-AICFAddonProjectGuid -Root $addon.Value -ExpectedGuid $addon.Key
+    }
+}
 $serverRootPath = $null
 if ($Role -ne 'Frontend') {
     $serverRootPath = Resolve-AICFExistingDirectory -Path $ServerRoot -Description 'Arma Reforger Server root'
@@ -377,10 +419,17 @@ $projectRelativePath = $scenarioPlan.project.Replace('/', [IO.Path]::DirectorySe
 $scenario = $scenarioPlan.scenario
 $missionHeader = $scenarioPlan.missionHeader
 $addonIds = $scenarioPlan.addonIds
+if ($botAddonPath) {
+    $addonIds = (@($addonIds) + @($botProjects.Keys)) -join ','
+}
 $profileVariant = $scenarioPlan.profileSuffix
 $projectPath = Resolve-AICFExistingFile -Path (Join-Path $repositoryPath $projectRelativePath) -Description "$Variant gproj"
 $executable = $null
 $addonsDirectories = @($repositoryPath)
+if ($botAddonsDirectory -and $botAddonsDirectory -ne $repositoryPath) {
+    $addonsDirectories += $botAddonsDirectory
+}
+$sourceAddonsDirectories = $addonsDirectories
 if ($Role -eq 'Server') {
     $executable = Resolve-AICFExistingFile -Path (Join-Path $serverRootPath 'ArmaReforgerServerDiag.exe') -Description 'Diag server executable'
     $addonsDirectories += (Join-Path $serverRootPath 'addons')
@@ -399,12 +448,15 @@ $addonsDir = $addonsDirectories -join ','
 # MissionHeader/world GUID. DryRun остаётся доступен для подготовки Workbench.
 $localProjects = [ordered]@{}
 foreach ($project in $scenarioCatalog.localProjects.PSObject.Properties) {
-    $localProjects[$project.Name] = $project.Value
+    $localProjects[$project.Name] = Join-Path $repositoryPath $project.Value
+}
+foreach ($addon in $botProjects.GetEnumerator()) {
+    $localProjects[$addon.Key] = $addon.Value
 }
 $resourceDatabases = @(
     foreach ($addonId in $addonIds.Split(',')) {
         if (-not $localProjects.Contains($addonId)) { continue }
-        $databasePath = Join-Path (Join-Path $repositoryPath $localProjects[$addonId]) 'resourceDatabase.rdb'
+        $databasePath = Join-Path $localProjects[$addonId] 'resourceDatabase.rdb'
         $databaseFile = Get-Item -LiteralPath $databasePath -ErrorAction SilentlyContinue
         $databaseBytes = 0
         $databaseHash = $null
@@ -514,6 +566,9 @@ if ($Role -eq 'Server') {
         $nativeArguments += @('-aicfAICommanderMode', $AICommanderMode)
     }
     $nativeArguments += $scenarioPlan.selectionArguments
+    if ($BotAddonRoot) {
+        $nativeArguments += @('-aicfBotGraph', 'on')
+    }
     $nativeArguments += @('-maxFPS', '60', '-logStats', '10000')
 }
 if ($ClientLogStats) {
@@ -544,6 +599,11 @@ $manifest = [ordered]@{
     loadoutLibraryFiles = @($loadoutFiles | ForEach-Object {
         [ordered]@{ name = $_.Name; sha256 = (Get-FileHash -LiteralPath $_.FullName -Algorithm SHA256).Hash }
     })
+}
+if ($botAddonPath) {
+    $manifest.botAddonRoot = $botAddonPath
+    $manifest.addonIds = @($addonIds.Split(','))
+    $manifest.addonDirectories = @($addonsDirectories)
 }
 $manifestJson = $manifest | ConvertTo-Json -Depth 4 -Compress
 Write-Output "[AICF][RUNTIME_LAUNCHER][PLAN] role=$Role variant=$Variant profile=$profilePath argument_count=$($nativeArguments.Count)"
@@ -583,7 +643,7 @@ elseif ($Role -eq 'Client') {
     }
 
     $serverProfilePath = Resolve-AICFExistingDirectory -Path $ServerProfileRoot -Description 'Server profile root'
-    $serverAddonsDirectories = @($repositoryPath, (Join-Path $serverRootPath 'addons'))
+    $serverAddonsDirectories = $sourceAddonsDirectories + (Join-Path $serverRootPath 'addons')
     if ($rhsRootPath) {
         $serverAddonsDirectories += $rhsRootPath
     }
@@ -592,18 +652,20 @@ elseif ($Role -eq 'Client') {
         "-gproj $projectPath",
         "-server $scenario",
         "-MissionHeader $missionHeader",
-        "-addonsDir $serverAddonsDir -addons $addonIds",
+        "-addonsDir $serverAddonsDir -addons $addonIds ",
         "-profile $serverProfilePath"
     )
     # Native targets are shared by mode/difficulty and full/North selections.
     for ($index = 0; $index -lt $scenarioPlan.selectionArguments.Count; $index += 2) {
         $requiredCliFragments += ($scenarioPlan.selectionArguments[$index] + ' ' + $scenarioPlan.selectionArguments[$index + 1] + ' ')
     }
+    $requiredResourceDatabases = @($resourceDatabases | Where-Object { $botProjects.Contains($_.addonId) })
     $ready = Wait-AICFServerReady `
         -ProfilePath $serverProfilePath `
         -RequiredCliFragments $requiredCliFragments `
         -Port $ServerPort `
-        -TimeoutSeconds $ReadyTimeoutSeconds
+        -TimeoutSeconds $ReadyTimeoutSeconds `
+        -RequiredResourceDatabases $requiredResourceDatabases
     Write-Output "[AICF][RUNTIME_LAUNCHER][SERVER_READY] process_id=$($ready.ProcessId) port=$ServerPort log=$($ready.LogPath)"
 }
 

@@ -1,0 +1,10 @@
+SCR_ChimeraCharacter : "{1623EA3AEFACA0E4}Prefabs/Characters/Factions/BLUFOR/US_Army/Character_US_MG.et" {
+ ID "7C06C06B12A43676"
+ components {
+  AICAI_LocomotionComponent "{591B03E7A874966A}" {
+  }
+  ChimeraAIControlComponent "{520EA1D2DB109F34}" {
+   OverrideAIBehaviorData "{33AEA22FAE6E77C1}AI/BehaviorTrees/AIConflictAI/AICAI_Locomotion.bt"
+  }
+ }
+}

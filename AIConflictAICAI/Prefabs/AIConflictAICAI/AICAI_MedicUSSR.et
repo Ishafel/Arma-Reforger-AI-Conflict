@@ -1,0 +1,10 @@
+SCR_ChimeraCharacter : "{AB9726163EC1BD81}Prefabs/Characters/Factions/OPFOR/USSR_Army/Character_USSR_Medic.et" {
+ ID "4622C699579A1D94"
+ components {
+  AICAI_LocomotionComponent "{B28F362AA3405CC0}" {
+  }
+  ChimeraAIControlComponent "{520EA1D2DB109F34}" {
+   OverrideAIBehaviorData "{33AEA22FAE6E77C1}AI/BehaviorTrees/AIConflictAI/AICAI_Locomotion.bt"
+  }
+ }
+}

@@ -204,7 +204,14 @@ class AICF_RuntimeScenario
 		}
 		else value = ReadCLI();
 		if (!value) return;
-		if (value.GetTarget() != header.GetHeaderResourceName() || !AICF_ScenarioHostTransition.HasExactGraph(value.GetVariant()))
+		array<string> extra = {};
+		string ownBotsGraph;
+		if (System.IsCLIParam("server") && value.GetVariant().m_sKey == "Stock" && System.GetCLIParam("aicfBotGraph", ownBotsGraph) && ownBotsGraph == "on")
+		{
+			extra.Insert("AC41A68E73B56D09");
+			extra.Insert("BBA5C274D8270549");
+		}
+		if (value.GetTarget() != header.GetHeaderResourceName() || !AICF_ScenarioHostTransition.HasExactGraph(value.GetVariant(), extra))
 		{
 			Print("[AICF][SCENARIO_RUNTIME][FAIL] reason=TARGET_OR_GRAPH", LogLevel.ERROR);
 			return;

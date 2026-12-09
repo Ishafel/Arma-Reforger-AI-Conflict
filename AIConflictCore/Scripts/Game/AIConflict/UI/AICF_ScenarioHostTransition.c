@@ -64,15 +64,20 @@ class AICF_ScenarioHostTransition
 	protected int m_iAttempts;
 
 	static bool HasPending() { return GameSessionStorage.s_Data.Contains(SESSION_KEY); }
-	static bool HasExactGraph(AICF_ScenarioVariant variant)
+	static bool HasExactGraph(AICF_ScenarioVariant variant, array<string> extra = null)
 	{
 		if (!variant) return false;
 		array<string> loaded = {};
 		GameProject.GetLoadedAddons(loaded);
 		foreach (string id : variant.m_aAddons)
 			if (loaded.Find(id) < 0) return false;
+		if (extra)
+		{
+			foreach (string addOn : extra)
+				if (loaded.Find(addOn) < 0) return false;
+		}
 		foreach (string id : loaded)
-			if (!GameProject.IsVanillaAddon(id) && variant.m_aAddons.Find(id) < 0) return false;
+			if (!GameProject.IsVanillaAddon(id) && variant.m_aAddons.Find(id) < 0 && (!extra || extra.Find(id) < 0)) return false;
 		return true;
 	}
 	static bool Queue(AICF_ScenarioSetupSelection selection, MissionWorkshopItem entry)

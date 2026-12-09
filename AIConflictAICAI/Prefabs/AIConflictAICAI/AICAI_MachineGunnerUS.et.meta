@@ -1,0 +1,9 @@
+MetaFileClass {
+ Name "{BBA5C274D8270552}Prefabs/AIConflictAICAI/AICAI_MachineGunnerUS.et"
+ Configurations {
+  EntityTemplateResourceClass PC {
+  }
+  EntityTemplateResourceClass HEADLESS : PC {
+  }
+ }
+}

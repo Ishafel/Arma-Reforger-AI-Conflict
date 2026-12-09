@@ -1,0 +1,9 @@
+MetaFileClass {
+ Name "{BBA5C274D8270551}Prefabs/AIConflictAICAI/AICAI_MedicUSSR.et"
+ Configurations {
+  EntityTemplateResourceClass PC {
+  }
+  EntityTemplateResourceClass HEADLESS : PC {
+  }
+ }
+}

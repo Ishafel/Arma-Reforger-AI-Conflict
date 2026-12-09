@@ -3535,12 +3535,20 @@ class AICF_MatchController
 		return aliveMembers == expectedAlive;
 	}
 
+	// Optional scenario executors provide their own live task and progress checks.
+	protected bool HasIndependentInfantryTask(AICF_GroupSlot slot)
+	{
+		return false;
+	}
+
 	protected bool HasMeaningfulTask(
 		AICF_GroupSlot slot,
 		AICF_VehicleSlotView vehicleView)
 	{
 		if (!slot || !slot.HasStrategicDestination())
 			return false;
+		if (HasIndependentInfantryTask(slot))
+			return true;
 		// Awaiting command is an explicit safe state, not an authority task-loss
 		// episode. ReliabilityTick independently verifies and repairs its physical
 		// SYSTEM_HOLD waypoint without consuming generic task/stuck budgets.
@@ -4327,6 +4335,8 @@ class AICF_MatchController
 		bool vehicleLifecycle,
 		bool safeVehicleSpawnWait)
 	{
+		if (HasIndependentInfantryTask(slot))
+			return "INDEPENDENT_INFANTRY_TASK";
 		if (slot && slot.IsAwaitingPlayerCommand())
 			return "AWAITING_PLAYER_COMMAND";
 		if (slot && slot.IsTemporaryRouteReplanHold())
@@ -4451,6 +4461,8 @@ class AICF_MatchController
 			// authority operation only after a living managed agent has really arrived.
 			if (TryCaptureArrivedRelay(slot, faction))
 				return true;
+			if (HasIndependentInfantryTask(slot))
+				continue;
 
 			string failureReason = m_OrderPlanner.GetOrderFailureReason(slot, faction);
 			if (failureReason.IsEmpty())
@@ -4569,6 +4581,11 @@ class AICF_MatchController
 				m_VehicleCoordinator.IsRestorePending(slot));
 			if (vehicleOwnsMovementOrRestore)
 				continue;
+			if (HasIndependentInfantryTask(slot))
+			{
+				TryCaptureArrivedRelay(slot, faction);
+				continue;
+			}
 
 			if (ProcessRouteRecoveryEpisode(slot, faction))
 				continue;
@@ -6747,11 +6764,25 @@ class AICF_MatchController
 			}
 			else if (!m_OrderPlanner.IsOrderValid(slot, faction))
 			{
+				SCR_CampaignMilitaryBaseComponent excludedTarget = m_LastChangedBase;
+				// The old attack order is invalid, but its newly friendly base can
+				// be selected again by the ordinary planner as an area security task.
+				if (oldTarget && oldTarget == excludedTarget && slot.GetTargetKind() == AICF_EOrderTargetKind.BASE
+					&& slot.GetRole() == AICF_EGroupRole.ATTACK && slot.GetDecisionAuthority() == AICF_EStrategicDecisionAuthority.AI_COMMANDER
+					&& oldTarget.GetFaction() == faction && !oldTarget.IsHQ() && oldTarget.GetType() == SCR_ECampaignBaseType.BASE
+					&& oldTarget.GetSpawnPoint())
+				{
+					int ownerChange = m_aPendingOwnerChangedBases.Find(oldTarget);
+					if (ownerChange >= 0 && m_aPendingOwnerChangeOldOwners[ownerChange] != faction.GetFactionKey()
+						&& m_aPendingOwnerChangeNewOwners[ownerChange] == faction.GetFactionKey())
+						excludedTarget = null;
+				}
+
 				reassigned = AssignFactionStrategicOrder(
 						slot,
 						faction,
 						"BASE_OWNER_CHANGED",
-						m_LastChangedBase);
+						excludedTarget);
 			}
 			else
 			{
