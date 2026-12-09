@@ -671,6 +671,12 @@ class AICAI_ConflictTransportEntry : Managed
 		m_Vehicle.GetWorldTransform(transform);
 		if (transform[1][1] < 0.25)
 			return "VEHICLE_OVERTURNED";
+		// Match the native transit damage threshold for an actual loss of mobility.
+		SCR_DamageManagerComponent damage = SCR_DamageManagerComponent.GetDamageManager(m_Vehicle);
+		if (damage && damage.GetMovementDamage() >= 1.0
+			&& !SCR_AIVehicleUsability.VehicleCanMove(m_Vehicle, damage)
+			&& SCR_DamageManagerComponent.GetDamageManager(m_Vehicle) == damage)
+			return "VEHICLE_MOVEMENT_DESTROYED";
 		return string.Empty;
 	}
 
