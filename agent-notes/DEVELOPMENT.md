@@ -127,6 +127,11 @@ manifest показывает `addonIds`, `addonDirectories` и пути, раз
 с полным графом из manifest. При подключении клиента проверяются CLI сервера,
 загрузки обеих дополнительных баз ресурсов, `ROSTER_READY` и процесс на UDP-порту.
 
+`AICAI_ConflictRuntime.Update` обновляет общий контроллер приказов перед обходом
+групп. Привязка строя передаёт `AICAI_FormationOrderUpdate.Scenario` и использует
+уже обновлённые приказы. Для этого режима нужен аддон AI Conflict AI с поддержкой
+`AICAI_FormationOrderUpdate`. Отдельный контроллер посадки обновляет свои приказы.
+
 Для терминального измерения клиентских кадров передавай `-ClientLogStats`
 в `tools/Start-AICFRuntime.ps1 -Role Client`. Launcher добавляет штатный
 `-logStats 10000` без ограничения client FPS; native `CLI Params` и manifest

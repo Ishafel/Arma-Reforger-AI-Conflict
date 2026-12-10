@@ -39,7 +39,7 @@ class AICAI_ConflictFormationBinding : Managed
 		binding.m_Permit = AICAI_ScenarioGroupLocomotion.Register(group, epoch, generation, roster, authority);
 		if (!binding.m_Permit)
 			return null;
-		binding.m_Formation = new AICAI_FormationController(orders);
+		binding.m_Formation = new AICAI_FormationController(orders, AICAI_FormationOrderUpdate.Scenario);
 		if (!binding.m_Formation.SetCommander(orders.ScenarioIssuer()))
 		{
 			binding.Close();
